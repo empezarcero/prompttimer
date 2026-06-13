@@ -78,8 +78,3 @@ Run tests:
 cd opencode-plugin
 bun test
 ```
-
-## Notes
-
-- The old Rust MCP implementation is no longer the active path for this project.
-- Public agent guidance for when to use `schedule_prompt` lives in `AGENTS.md`.
