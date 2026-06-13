@@ -1,0 +1,10 @@
+.sisyphus/
+target/
+Cargo.toml
+Cargo.lock
+src/
+tests/
+opencode-plugin/node_modules/
+opencode-plugin/.tmp/
+node_modules/
+.DS_Store
