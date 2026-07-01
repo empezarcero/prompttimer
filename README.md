@@ -20,8 +20,6 @@ The plugin exposes two tools:
 
 Pending timers are persisted under XDG state so they survive OpenCode restarts.
 
-The TUI plugin shows pending timers in the sidebar for the current session. Click a timer to see the full prompt and optionally delete it.
-
 ## Install
 
 Requirements:
@@ -38,7 +36,7 @@ cd prompttimer/opencode-plugin
 
 The installer:
 - installs plugin dependencies
-- adds the server plugin and TUI sidebar plugin to `~/.config/opencode/opencode.jsonc`
+- adds the plugin to `~/.config/opencode/opencode.jsonc`
 - removes the old standalone `session-id-plugin` entry if present
 
 Restart OpenCode after installation.
