@@ -34,10 +34,15 @@ else
   echo "Added plugin: $PLUGIN_PATH"
 fi
 
-if grep -qF "$TUI_PATH" "$CONFIG_FILE"; then
+TUI_CONFIG="${HOME}/.config/opencode/tui.json"
+if [[ -f "$TUI_CONFIG" ]] && grep -qF "$TUI_PATH" "$TUI_CONFIG"; then
   echo "TUI plugin already registered: $TUI_PATH"
 else
-  sed -i "s|\"opencode-dir\"|\"${TUI_PATH}\",\n    \"opencode-dir\"|" "$CONFIG_FILE"
+  if [[ -f "$TUI_CONFIG" ]]; then
+    sed -i "s|\"plugin\": \[|\"plugin\": [\n    \"${TUI_PATH}\",|" "$TUI_CONFIG"
+  else
+    printf '{\n  "plugin": [\n    "%s"\n  ]\n}\n' "$TUI_PATH" > "$TUI_CONFIG"
+  fi
   echo "Added TUI plugin: $TUI_PATH"
 fi
 
