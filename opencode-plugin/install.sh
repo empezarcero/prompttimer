@@ -12,6 +12,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_PATH="file://${SCRIPT_DIR}/index.ts"
+TUI_PATH="file://${SCRIPT_DIR}/tui.tsx"
 CONFIG_FILE="${HOME}/.config/opencode/opencode.jsonc"
 
 if [[ ! -f "$CONFIG_FILE" ]]; then
@@ -31,6 +32,13 @@ if grep -qF "$PLUGIN_PATH" "$CONFIG_FILE"; then
 else
   sed -i "s|\"opencode-dir\"|\"${PLUGIN_PATH}\",\n    \"opencode-dir\"|" "$CONFIG_FILE"
   echo "Added plugin: $PLUGIN_PATH"
+fi
+
+if grep -qF "$TUI_PATH" "$CONFIG_FILE"; then
+  echo "TUI plugin already registered: $TUI_PATH"
+else
+  sed -i "s|\"opencode-dir\"|\"${TUI_PATH}\",\n    \"opencode-dir\"|" "$CONFIG_FILE"
+  echo "Added TUI plugin: $TUI_PATH"
 fi
 
 echo "Done. Restart OpenCode to pick up changes."
