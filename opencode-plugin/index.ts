@@ -76,6 +76,33 @@ class PromptTimerRuntime {
     return "scheduled"
   }
 
+  list() {
+    const now = Date.now()
+    const timers = [...this.pendingById.values()]
+      .sort((a, b) => a.fireAt - b.fireAt)
+      .map((timer) => ({
+        id: timer.id,
+        prompt: timer.prompt,
+        session_id: timer.sessionID,
+        scheduled_for: new Date(timer.fireAt).toISOString(),
+        seconds_remaining: Math.max(0, Math.ceil((timer.fireAt - now) / 1000)),
+        delivery_mode: timer.mode,
+      }))
+
+    return JSON.stringify(timers, null, 2)
+  }
+
+  async cancel(timerID: string) {
+    const timer = this.pendingById.get(timerID)
+    if (!timer) {
+      return "not found"
+    }
+
+    this.remove(timer)
+    await this.persist()
+    return "cancelled"
+  }
+
   private arm(timer: PendingTimer) {
     const delay = Math.max(0, timer.fireAt - Date.now())
     const handle = setTimeout(() => {
@@ -226,6 +253,7 @@ class PromptTimerRuntime {
               typeof timer?.prompt === "string" &&
               typeof timer?.sessionID === "string" &&
               typeof timer?.fireAt === "number" &&
+              Number.isFinite(timer.fireAt) &&
               (timer?.mode === "tui" || timer?.mode === "session"),
             )
           : [],
@@ -276,6 +304,31 @@ export const PromptTimerPlugin: Plugin = async (input) => {
         args: {},
         async execute() {
           return new Date().toISOString()
+        },
+      }),
+      list_timers: tool({
+        description:
+          "List all pending delayed prompts, ordered by delivery time. Returns timer IDs, target sessions, delivery times, remaining seconds, and delivery modes. Use the timer ID with cancel_timer.",
+        args: {},
+        async execute() {
+          return runtime.list()
+        },
+      }),
+      cancel_timer: tool({
+        description:
+          "Cancel a pending delayed prompt by timer ID. Get timer IDs from list_timers. A cancelled prompt will not be delivered and may be scheduled again.",
+        args: {
+          timer_id: tool.schema
+            .string()
+            .describe("ID of the pending timer to cancel, as returned by list_timers."),
+        },
+        async execute(args) {
+          const timerID = args.timer_id.trim()
+          if (!timerID) {
+            return "error: timer_id must not be empty"
+          }
+
+          return runtime.cancel(timerID)
         },
       }),
       schedule_prompt: tool({

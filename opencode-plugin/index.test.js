@@ -124,6 +124,183 @@ describe("prompttimer plugin", () => {
     await plugin.dispose?.()
   })
 
+  it("lists pending timers in delivery order", async () => {
+    const harness = makeHarness()
+    const plugin = await PromptTimerPlugin(harness.input)
+    const context = makeContext()
+
+    await plugin.tool.schedule_prompt.execute(
+      { amount_of_seconds: 10, prompt: "later" },
+      context,
+    )
+    await plugin.tool.schedule_prompt.execute(
+      { amount_of_seconds: 5, prompt: "sooner", session_id: "ses_other" },
+      context,
+    )
+
+    const timers = JSON.parse(await plugin.tool.list_timers.execute({}, context))
+
+    expect(timers).toHaveLength(2)
+    expect(timers.map((timer) => timer.prompt)).toEqual(["sooner", "later"])
+    expect(timers[0]).toMatchObject({
+      delivery_mode: "session",
+      prompt: "sooner",
+      session_id: "ses_other",
+    })
+    expect(timers[0].seconds_remaining).toBeGreaterThanOrEqual(4)
+    expect(timers[0].seconds_remaining).toBeLessThanOrEqual(5)
+    expect(timers[0].id).toBeString()
+    expect(() => new Date(timers[0].scheduled_for).toISOString()).not.toThrow()
+    expect(timers[1]).toMatchObject({
+      delivery_mode: "tui",
+      prompt: "later",
+      session_id: "ses_current",
+    })
+    expect(timers[1].seconds_remaining).toBeGreaterThanOrEqual(9)
+    expect(timers[1].seconds_remaining).toBeLessThanOrEqual(10)
+
+    await plugin.dispose?.()
+  })
+
+  it("returns an empty list when no timers are pending", async () => {
+    const harness = makeHarness()
+    const plugin = await PromptTimerPlugin(harness.input)
+
+    const timers = JSON.parse(
+      await plugin.tool.list_timers.execute({}, makeContext()),
+    )
+
+    expect(timers).toEqual([])
+
+    await plugin.dispose?.()
+  })
+
+  it("cancels a pending timer and prevents delivery", async () => {
+    const harness = makeHarness()
+    const plugin = await PromptTimerPlugin(harness.input)
+    const context = makeContext()
+
+    await plugin.tool.schedule_prompt.execute(
+      { amount_of_seconds: 1, prompt: "do not deliver" },
+      context,
+    )
+    const [timer] = JSON.parse(
+      await plugin.tool.list_timers.execute({}, context),
+    )
+
+    const result = await plugin.tool.cancel_timer.execute(
+      { timer_id: timer.id },
+      context,
+    )
+
+    expect(result).toBe("cancelled")
+    expect(JSON.parse(await plugin.tool.list_timers.execute({}, context))).toEqual([])
+
+    await wait(1100)
+
+    expect(harness.appendPromptCalls).toHaveLength(0)
+    expect(harness.promptAsyncCalls).toHaveLength(0)
+
+    await plugin.dispose?.()
+  })
+
+  it("returns not found when cancelling an unknown or already cancelled timer", async () => {
+    const harness = makeHarness()
+    const plugin = await PromptTimerPlugin(harness.input)
+    const context = makeContext()
+
+    expect(
+      await plugin.tool.cancel_timer.execute(
+        { timer_id: "unknown" },
+        context,
+      ),
+    ).toBe("not found")
+
+    await plugin.tool.schedule_prompt.execute(
+      { amount_of_seconds: 10, prompt: "cancel once" },
+      context,
+    )
+    const [timer] = JSON.parse(
+      await plugin.tool.list_timers.execute({}, context),
+    )
+
+    expect(
+      await plugin.tool.cancel_timer.execute({ timer_id: timer.id }, context),
+    ).toBe("cancelled")
+    expect(
+      await plugin.tool.cancel_timer.execute({ timer_id: timer.id }, context),
+    ).toBe("not found")
+
+    await plugin.dispose?.()
+  })
+
+  it("rejects an empty timer id", async () => {
+    const harness = makeHarness()
+    const plugin = await PromptTimerPlugin(harness.input)
+
+    const result = await plugin.tool.cancel_timer.execute(
+      { timer_id: "  " },
+      makeContext(),
+    )
+
+    expect(result).toBe("error: timer_id must not be empty")
+
+    await plugin.dispose?.()
+  })
+
+  it("allows the same prompt to be scheduled again after cancellation", async () => {
+    const harness = makeHarness()
+    const plugin = await PromptTimerPlugin(harness.input)
+    const context = makeContext()
+
+    expect(
+      await plugin.tool.schedule_prompt.execute(
+        { amount_of_seconds: 10, prompt: "schedule again" },
+        context,
+      ),
+    ).toBe("scheduled")
+    const [timer] = JSON.parse(
+      await plugin.tool.list_timers.execute({}, context),
+    )
+    expect(
+      await plugin.tool.cancel_timer.execute({ timer_id: timer.id }, context),
+    ).toBe("cancelled")
+    expect(
+      await plugin.tool.schedule_prompt.execute(
+        { amount_of_seconds: 10, prompt: "schedule again" },
+        context,
+      ),
+    ).toBe("scheduled")
+
+    await plugin.dispose?.()
+  })
+
+  it("does not reload a cancelled timer from disk", async () => {
+    const harness = makeHarness()
+    const plugin = await PromptTimerPlugin(harness.input)
+    const context = makeContext()
+
+    await plugin.tool.schedule_prompt.execute(
+      { amount_of_seconds: 10, prompt: "remove from disk" },
+      context,
+    )
+    const [timer] = JSON.parse(
+      await plugin.tool.list_timers.execute({}, context),
+    )
+    expect(
+      await plugin.tool.cancel_timer.execute({ timer_id: timer.id }, context),
+    ).toBe("cancelled")
+
+    await plugin.dispose?.()
+
+    const reloaded = await PromptTimerPlugin(harness.input)
+    expect(
+      JSON.parse(await reloaded.tool.list_timers.execute({}, context)),
+    ).toEqual([])
+
+    await reloaded.dispose?.()
+  })
+
   it("uses TUI delivery for current session scheduling", async () => {
     const harness = makeHarness()
     const plugin = await PromptTimerPlugin(harness.input)
